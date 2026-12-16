@@ -19,11 +19,11 @@ Pin the plugin by a full commit SHA, as above, so every machine runs the same pl
 - **Archives and lockfile:** `PreInstall` resolves the platform's `.tar.gz` asset and SHA-256 digest from `desktop/dugite-native`'s GitHub release (caching the release metadata briefly so cross-platform `mise lock` queries GitHub once per version). mise downloads, verifies, locks and extracts the archive itself.
 - **Relocatable launchers (macOS and Linux):** dugite's macOS and Linux builds are compiled with `prefix=/` and without `RUNTIME_PREFIX`, so calling `bin/git` directly fails on HTTPS (`remote-https` not found) and warns about missing templates. The plugin writes thin POSIX launchers under `launcher/` (`git` and `scalar`) that export `GIT_EXEC_PATH`, `GIT_TEMPLATE_DIR` and `GIT_CONFIG_SYSTEM` relative to the install folder unless the caller already set them, and puts `launcher/` on `PATH`. Those variables stay scoped to Git and never leak into the wider environment.
 - **Windows:** dugite's Windows builds are MinGit compiled with `RUNTIME_PREFIX`, so the plugin puts `cmd/` directly on `PATH` with no wrapper (`git.exe`, `git-receive-pack.exe`, `git-upload-pack.exe`, `scalar.exe`).
-- **Repair:** whenever mise checks the install, the plugin verifies Git's binary and (on macOS and Linux) its launchers offline, re-running `PostInstall` if a launcher is missing.
+- **Repair:** whenever mise checks the install, the plugin verifies Git's binary and (on macOS and Linux) each launcher's contents offline, rewriting a missing or outdated launcher on the next `mise install`.
 
 ## Listing Versions
 
-`mise ls-remote git` and `mise outdated` list releases published by `desktop/dugite-native` (such as `2.56.1` and `2.56.1-1`). Set `GITHUB_TOKEN` if you hit GitHub's anonymous API limit.
+`mise ls-remote git` and `mise outdated` list releases published by `desktop/dugite-native` (such as `2.56.1` and `2.56.1-1`). mise's HTTP client authenticates requests to GitHub automatically when `github.credential_command` or `GITHUB_TOKEN` is configured (`mise token github`).
 
 ## Requirements
 

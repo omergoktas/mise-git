@@ -8,7 +8,7 @@
 -- environment variables.
 PLUGIN = {
     name = "git",
-    version = "1.0.0",
+    version = "1.0.1",
     description = "Install prebuilt Git releases from desktop/dugite-native",
     homepage = "https://github.com/omergoktas/mise-git",
     license = "MIT",

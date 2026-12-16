@@ -27,20 +27,15 @@ local suffixes = {
     ["windows-386"] = "-windows-x86.tar.gz",
 }
 
-local function request_headers()
-    local headers = {
-        ["Accept"] = "application/vnd.github+json",
-        ["User-Agent"] = "mise-git",
-    }
-    local token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
-    if token and token ~= "" then
-        headers["Authorization"] = "Bearer " .. token
-    end
-    return headers
-end
+local HEADERS = {
+    ["Accept"] = "application/vnd.github+json",
+    ["User-Agent"] = "mise-git",
+}
 
 local function fetch_text(url)
-    local resp, err = http.get({ url = url, headers = request_headers() })
+    -- mise's HTTP client attaches its configured GitHub credentials
+    -- (github.credential_command or GITHUB_TOKEN) to api.github.com itself.
+    local resp, err = http.get({ url = url, headers = HEADERS })
     if err then
         error("request to " .. url .. " failed: " .. tostring(err), 0)
     end
@@ -50,7 +45,7 @@ local function fetch_text(url)
                 .. tostring(resp.status_code)
                 .. " for "
                 .. url
-                .. "; set GITHUB_TOKEN to avoid anonymous rate limits",
+                .. "; configure GitHub credentials in mise (such as github.credential_command or GITHUB_TOKEN) to avoid anonymous rate limits",
             0
         )
     end
@@ -200,10 +195,23 @@ function M.launcher_names(root)
     return names
 end
 
--- Writes a POSIX launcher script under launcher/<name> on macOS and Linux that
--- points GIT_EXEC_PATH, GIT_TEMPLATE_DIR and GIT_CONFIG_SYSTEM at this install
+-- The expected POSIX launcher script for a tool in bin/ on macOS and Linux.
+-- Points GIT_EXEC_PATH, GIT_TEMPLATE_DIR and GIT_CONFIG_SYSTEM at this install
 -- unless the caller already set them, keeping those variables out of the wider
 -- environment.
+function M.launcher_content(name)
+    return table.concat({
+        "#!/bin/sh",
+        'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)',
+        'export GIT_EXEC_PATH="${GIT_EXEC_PATH-$root/libexec/git-core}"',
+        'export GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR-$root/share/git-core/templates}"',
+        'export GIT_CONFIG_SYSTEM="${GIT_CONFIG_SYSTEM-$root/etc/gitconfig}"',
+        'exec "$root/bin/' .. name .. '" "$@"',
+        "",
+    }, "\n")
+end
+
+-- Writes the POSIX launcher scripts under launcher/ on macOS and Linux.
 function M.write_launchers(root)
     if RUNTIME.osType == "windows" then
         return
@@ -212,20 +220,11 @@ function M.write_launchers(root)
     file.mkdir(launcher_dir)
     for _, name in ipairs(M.launcher_names(root)) do
         local target = file.join_path(launcher_dir, name)
-        local content = table.concat({
-            "#!/bin/sh",
-            'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)',
-            'export GIT_EXEC_PATH="${GIT_EXEC_PATH-$root/libexec/git-core}"',
-            'export GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR-$root/share/git-core/templates}"',
-            'export GIT_CONFIG_SYSTEM="${GIT_CONFIG_SYSTEM-$root/etc/gitconfig}"',
-            'exec "$root/bin/' .. name .. '" "$@"',
-            "",
-        }, "\n")
         local handle, err = io.open(target, "wb")
         if not handle then
             error("cannot write " .. name .. " launcher: " .. tostring(err), 0)
         end
-        handle:write(content)
+        handle:write(M.launcher_content(name))
         handle:close()
         cmd.exec(target, { shell = { "chmod", "755" } })
     end
