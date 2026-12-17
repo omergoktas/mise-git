@@ -196,28 +196,47 @@ function M.launcher_names(root)
 end
 
 -- The expected POSIX launcher script for a tool in bin/ on macOS and Linux.
--- Points GIT_EXEC_PATH, GIT_TEMPLATE_DIR and GIT_CONFIG_SYSTEM at this install
--- unless the caller already set them, keeping those variables out of the wider
--- environment.
+-- Points GIT_EXEC_PATH and GIT_CONFIG_SYSTEM at this install unless the caller
+-- already set them, keeping those variables out of the wider environment.
 function M.launcher_content(name)
     return table.concat({
         "#!/bin/sh",
         'root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)',
         'export GIT_EXEC_PATH="${GIT_EXEC_PATH-$root/libexec/git-core}"',
-        'export GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR-$root/share/git-core/templates}"',
-        'export GIT_CONFIG_SYSTEM="${GIT_CONFIG_SYSTEM-$root/etc/gitconfig}"',
+        'export GIT_CONFIG_SYSTEM="${GIT_CONFIG_SYSTEM-$root/launcher/gitconfig}"',
         'exec "$root/bin/' .. name .. '" "$@"',
         "",
     }, "\n")
 end
 
--- Writes the POSIX launcher scripts under launcher/ on macOS and Linux.
+-- The launchers' system config: this install's templates as a fallback
+-- init.templateDir, then dugite's etc/gitconfig, which every later setting
+-- outranks.
+function M.gitconfig_content(root)
+    local templates = file.join_path(root, "share", "git-core", "templates")
+    return table.concat({
+        "[init]",
+        '\ttemplateDir = "' .. templates:gsub('[\\"]', "\\%0") .. '"',
+        "[include]",
+        "\tpath = ../etc/gitconfig",
+        "",
+    }, "\n")
+end
+
+-- Writes the POSIX launcher scripts and their gitconfig under launcher/ on
+-- macOS and Linux.
 function M.write_launchers(root)
     if RUNTIME.osType == "windows" then
         return
     end
     local launcher_dir = file.join_path(root, "launcher")
     file.mkdir(launcher_dir)
+    local config, config_err = io.open(file.join_path(launcher_dir, "gitconfig"), "wb")
+    if not config then
+        error("cannot write the launchers' gitconfig: " .. tostring(config_err), 0)
+    end
+    config:write(M.gitconfig_content(root))
+    config:close()
     for _, name in ipairs(M.launcher_names(root)) do
         local target = file.join_path(launcher_dir, name)
         local handle, err = io.open(target, "wb")

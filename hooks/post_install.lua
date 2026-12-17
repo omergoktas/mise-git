@@ -11,7 +11,12 @@ function PLUGIN:PostInstall(ctx)
     local root = ctx.rootPath
     local binary = git.git_binary(root)
     if not file.exists(binary) then
-        error("extracted dugite-native archive is missing " .. binary, 0)
+        error(
+            "Git's program "
+                .. binary
+                .. " is missing; run `mise install --force git` to download the archive again and check it against mise.lock",
+            0
+        )
     end
     git.write_launchers(root)
 end
